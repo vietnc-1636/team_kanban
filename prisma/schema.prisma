@@ -1,0 +1,106 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  displayName   String?  @map("display_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  teamMembers   TeamMember[]
+  createdTasks  Task[]               @relation("TaskCreator")
+  assignedTasks Task[]               @relation("TaskAssignee")
+  statusChanges TaskStatusHistory[]  @relation("StatusChanger")
+
+  @@map("users")
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String   @map("owner_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  members   TeamMember[]
+  tasks     Task[]
+
+  @@index([ownerId])
+  @@map("teams")
+}
+
+model TeamMember {
+  userId   String   @map("user_id")
+  teamId   String   @map("team_id")
+  role     TeamRole @default(MEMBER)
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([userId, teamId])
+  @@index([userId])
+  @@index([teamId])
+  @@map("team_members")
+}
+
+enum TeamRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  title       String
+  description String?
+  status      TaskStatus @default(BACKLOG)
+  teamId      String     @map("team_id")
+  creatorId   String     @map("creator_id")
+  assigneeId  String?    @map("assignee_id")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  team          Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  creator       User                  @relation("TaskCreator", fields: [creatorId], references: [id])
+  assignee      User?                 @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  statusHistory TaskStatusHistory[]
+
+  @@index([teamId, status])
+  @@index([creatorId])
+  @@index([assigneeId])
+  @@map("tasks")
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+model TaskStatusHistory {
+  id          String     @id @default(cuid())
+  taskId      String     @map("task_id")
+  oldStatus   TaskStatus @map("old_status")
+  newStatus   TaskStatus @map("new_status")
+  changedById String     @map("changed_by_id")
+  changedAt   DateTime   @default(now()) @map("changed_at")
+
+  task      Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  changedBy User @relation("StatusChanger", fields: [changedById], references: [id])
+
+  @@index([taskId, changedAt])
+  @@index([changedById])
+  @@map("task_status_history")
+}
